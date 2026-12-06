@@ -8,8 +8,9 @@ $src = $PSScriptRoot
 # (writes there from a packaged app are redirected to that app's private storage).
 $dest = Join-Path $env:USERPROFILE 'Apps\KumaStatusWidget'
 
+# Stop a running copy so its files can be replaced. The package is updated in place
+# (not uninstalled), so the pinned widget and your settings stay.
 Get-Process KumaStatusWidget -ErrorAction SilentlyContinue | Stop-Process -Force
-Get-AppxPackage -Name 'KumaStatus.Widget' | Remove-AppxPackage -PreserveApplicationData
 
 dotnet publish "$src\KumaStatusWidget.csproj" -c Release -r win-arm64 --self-contained true -o $dest
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
@@ -20,12 +21,25 @@ $rt = Get-AppxPackage -Name 'Microsoft.WindowsAppRuntime.1.8' |
 if (-not $rt) { throw 'Windows App Runtime 1.8 (ARM64) is not installed' }
 
 $manifest = (Get-Content "$src\Package\AppxManifest.xml" -Raw).Replace('__RUNTIME_MIN_VERSION__', $rt.Version)
-Set-Content -Path "$dest\AppxManifest.xml" -Value $manifest -Encoding UTF8
+$target = "$dest\AppxManifest.xml"
+$current = if (Test-Path $target) { (Get-Content $target -Raw).Trim() } else { '' }
+if ($current -ne $manifest.Trim()) {
+    # Windows locks the manifest of a registered package; a changed manifest needs a
+    # reinstall (settings kept), after which the widget has to be pinned again.
+    $old = Get-AppxPackage -Name 'KumaStatus.Widget'
+    if ($old) {
+        Write-Host 'Package manifest changed: reinstalling. Pin the widget again afterwards.'
+        $old | Remove-AppxPackage -PreserveApplicationData
+    }
+    Set-Content -Path $target -Value $manifest -Encoding UTF8
+}
 New-Item -ItemType Directory -Force "$dest\Images", "$dest\Public" | Out-Null
 
-# Draw the icons and the preview picture: a green rounded badge with a check mark.
+# Draw the icons and the preview picture (once; they are locked while registered):
+# a green rounded badge with a check mark.
 Add-Type -AssemblyName System.Drawing
 function New-Badge([int]$w, [int]$h, [string]$text, [string]$file) {
+    if (Test-Path $file) { return }
     $bmp = New-Object System.Drawing.Bitmap $w, $h
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'AntiAliasGridFit'
@@ -47,5 +61,5 @@ New-Badge 150 150 $check "$dest\Images\Square150x150Logo.png"
 New-Badge 50 50 $check "$dest\Images\StoreLogo.png"
 New-Badge 300 304 $check "$dest\Images\Screenshot.png"
 
-Add-AppxPackage -Register "$dest\AppxManifest.xml"
+Add-AppxPackage -Register "$dest\AppxManifest.xml" -ForceApplicationShutdown
 Get-AppxPackage -Name 'KumaStatus.Widget' | Select-Object Name, Version, Architecture, Status

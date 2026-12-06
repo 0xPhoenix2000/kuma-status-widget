@@ -9,8 +9,14 @@ then pending, maintenance, and finally the ones that are up.
 - Small (3 monitors), medium (5) and large (12) sizes
 - Refreshes every minute and whenever the board opens; **Refresh** and **Settings** buttons
 
-It reads only the public JSON of a status page (`/api/status-page/<slug>` and
-`/api/status-page/heartbeat/<slug>`), so no login or API key is needed.
+Two ways to connect:
+
+- **API key (recommended):** shows *every* monitor, without publishing anything. Reads Kuma's
+  Prometheus endpoint `/metrics` with HTTP Basic auth (empty user name, API key as password).
+  Needs Uptime Kuma 1.21 or later. The key is stored encrypted with Windows DPAPI, readable only by your
+  Windows account. Uptime % isn't available this way; response times are.
+- **Public status page:** no login. Reads `/api/status-page/<slug>` and `/api/status-page/heartbeat/<slug>`.
+  Shows the monitors on that page, with 24-hour uptime. Anyone with the page's address can see the same data.
 
 ## Requirements
 
@@ -31,10 +37,13 @@ Run it from a normal PowerShell window, and again after any code change.
 ## Set up
 
 1. Open **Kuma Status** from the Start menu (or press **Settings** on the widget).
-2. Paste the address of your status page, e.g. `https://kuma.example.com/status/home`, click **Test**, then **Save**.
-3. Press **Win+W** → **+** → **Kuma Status** → **Pin**.
-
-No status page yet? In Uptime Kuma: **Status Pages → New Status Page**, choose a slug, add your monitors, and save.
+2. Choose how to connect:
+   - **API key:** enter your Kuma address (e.g. `https://kuma.example.com`) and an API key
+     (in Uptime Kuma: **Settings → API Keys → Add API Key**).
+   - **Status page:** paste the status page's address, e.g. `https://kuma.example.com/status/home`
+     (in Uptime Kuma: **Status Pages → New Status Page**).
+3. Click **Test**, then **Save**.
+4. Press **Win+W** → **+** → **Kuma Status** → **Pin**.
 
 ## Files
 
@@ -42,7 +51,7 @@ No status page yet? In Uptime Kuma: **Status Pages → New Status Page**, choose
 |---|---|
 | `Program.cs` | Entry point: COM server for the Widgets board, or the settings window |
 | `WidgetProvider.cs` | `IWidgetProvider` implementation and Adaptive Card templates |
-| `KumaClient.cs` | Reads the status page and sorts monitors (down first) |
+| `KumaClient.cs` | Reads Kuma (API key or status page) and sorts monitors (down first) |
 | `SettingsForm.cs`, `Settings.cs` | Settings window and saved settings |
 | `Package/AppxManifest.xml` | Package manifest (COM server + widget definition) |
 | `deploy.ps1` | Build, generate icons, register the package |

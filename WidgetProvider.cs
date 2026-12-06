@@ -58,11 +58,11 @@ public sealed class WidgetProvider : IWidgetProvider
         if (Interlocked.Exchange(ref refreshing, 1) == 1) return;
         try
         {
-            var url = Settings.Load().StatusPageUrl;
-            if (string.IsNullOrWhiteSpace(url)) { last = null; lastError = null; }
+            var settings = Settings.Load();
+            if (!settings.IsConfigured) { last = null; lastError = null; }
             else
             {
-                last = await KumaClient.FetchAsync(url);
+                last = await KumaClient.FetchAsync(settings);
                 lastError = null;
             }
         }
@@ -87,7 +87,7 @@ public sealed class WidgetProvider : IWidgetProvider
         {
             WidgetManager.GetDefault().UpdateWidget(new WidgetUpdateRequestOptions(id)
             {
-                Template = Settings.Load().StatusPageUrl.Length == 0 ? Templates.SetUp : Templates.Status,
+                Template = Settings.Load().IsConfigured ? Templates.Status : Templates.SetUp,
                 Data = BuildData(size),
             });
         }
@@ -148,7 +148,7 @@ static class Templates
       "version": "1.5",
       "body": [
         { "type": "TextBlock", "text": "Kuma Status", "weight": "Bolder", "size": "Medium" },
-        { "type": "TextBlock", "text": "Not set up yet. Enter the address of your Uptime Kuma status page.", "wrap": true }
+        { "type": "TextBlock", "text": "Not set up yet. Open Settings to connect to your Uptime Kuma.", "wrap": true }
       ],
       "actions": [ { "type": "Action.Execute", "title": "Settings", "verb": "settings" } ]
     }

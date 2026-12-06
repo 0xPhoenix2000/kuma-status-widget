@@ -47,7 +47,22 @@ static class Program
         {
             Application.EnableVisualStyles();
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-            Application.Run(new SettingsForm());
+            var form = new SettingsForm();
+            if (args.Length >= 2 && args[0] == "--snapshot")
+            {
+                // For checking the layout: --snapshot <file.png> [statuspage|apikey] [message]
+                form.ShowApiKeyMode(args.Length < 3 || args[2] != "statuspage");
+                if (args.Length >= 4) form.SetResult(args[3], args[3].StartsWith("✔"));
+                form.Opacity = 0;
+                form.Shown += (s, e) =>
+                {
+                    using var bmp = new System.Drawing.Bitmap(form.Width, form.Height);
+                    form.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, form.Width, form.Height));
+                    bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                    form.Close();
+                };
+            }
+            Application.Run(form);
         });
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();

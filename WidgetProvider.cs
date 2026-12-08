@@ -64,6 +64,7 @@ public sealed class WidgetProvider : IWidgetProvider
             {
                 last = await KumaClient.FetchAsync(settings);
                 lastError = null;
+                Downtime.Record(last);
             }
         }
         catch (Exception ex)
@@ -125,8 +126,26 @@ public sealed class WidgetProvider : IWidgetProvider
             uptime = m.Uptime24h is { } u ? (u * 100).ToString(u >= 0.9995 ? "0" : "0.0") + "%" : "",
         }).ToList();
 
+        // Last 2 down events (not on the small size: no room).
+        var events = size == WidgetSize.Small ? new List<DownEvent>() : Downtime.Latest(2);
+        var now = DateTimeOffset.Now;
+        var downRows = events.Select(e => new
+        {
+            name = e.Name,
+            ongoing = e.End == null,
+            length = e.End == null
+                ? "down for " + (e.Approximate ? "at least " : "") + Span(now - e.Start)
+                : "down " + (e.Approximate ? "about " : "") + Span(e.End.Value - e.Start),
+            ago = e.End == null ? "now" : Ago(e.Start, now),
+        }).ToList();
+        string noEvents = size == WidgetSize.Small || events.Count > 0 || s == null ? ""
+            : Downtime.WatchingSince() is { } since ? "No down events since " + since.ToLocalTime().ToString("d MMM HH:mm") : "";
+
         return JsonSerializer.Serialize(new
         {
+            downs = downRows,
+            showDowns = downRows.Count > 0 || noEvents != "",
+            noEvents,
             title = s?.Title ?? "Kuma Status",
             summary,
             summaryColor,
@@ -135,6 +154,23 @@ public sealed class WidgetProvider : IWidgetProvider
             footer = s == null ? "" : "Updated " + s.UpdatedAt.ToLocalTime().ToString("HH:mm"),
             error = lastError ?? "",
         });
+    }
+
+    // 45 s -> "under 1 min", 7 min, 2 h 5 min, 3 d 4 h
+    static string Span(TimeSpan d)
+    {
+        if (d.TotalMinutes < 1) return "under 1 min";
+        if (d.TotalHours < 1) return $"{(int)d.TotalMinutes} min";
+        if (d.TotalDays < 1) return d.Minutes == 0 ? $"{(int)d.TotalHours} h" : $"{(int)d.TotalHours} h {d.Minutes} min";
+        return d.Hours == 0 ? $"{(int)d.TotalDays} d" : $"{(int)d.TotalDays} d {d.Hours} h";
+    }
+
+    static string Ago(DateTimeOffset t, DateTimeOffset now)
+    {
+        var d = now - t;
+        if (d.TotalMinutes < 1) return "just now";
+        if (d.TotalDays < 7) return Span(d) + " ago";
+        return t.ToLocalTime().ToString("d MMM");
     }
 }
 
@@ -179,6 +215,22 @@ static class Templates
           ]
         },
         { "type": "TextBlock", "text": "${more}", "isSubtle": true, "size": "Small", "$when": "${more != ''}" },
+        { "type": "TextBlock", "text": "Last down events", "weight": "Bolder", "size": "Small", "isSubtle": true, "separator": true, "spacing": "Medium", "$when": "${showDowns}" },
+        {
+          "type": "ColumnSet",
+          "$data": "${downs}",
+          "spacing": "None",
+          "columns": [
+            { "type": "Column", "width": "stretch", "items": [
+              { "type": "TextBlock", "text": "${name}", "size": "Small", "wrap": false, "color": "${if(ongoing, 'Attention', 'Default')}" },
+              { "type": "TextBlock", "text": "${length}", "size": "Small", "isSubtle": true, "spacing": "None", "wrap": false }
+            ] },
+            { "type": "Column", "width": "auto", "verticalContentAlignment": "Top", "items": [
+              { "type": "TextBlock", "text": "${ago}", "size": "Small", "isSubtle": true, "horizontalAlignment": "Right" }
+            ] }
+          ]
+        },
+        { "type": "TextBlock", "text": "${noEvents}", "size": "Small", "isSubtle": true, "spacing": "None", "$when": "${noEvents != ''}" },
         { "type": "TextBlock", "text": "${error}", "color": "Attention", "size": "Small", "wrap": true, "$when": "${error != ''}" },
         { "type": "TextBlock", "text": "${footer}", "isSubtle": true, "size": "Small" }
       ],

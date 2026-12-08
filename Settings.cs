@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace KumaStatusWidget;
 
@@ -15,10 +16,12 @@ class Settings
     public string ServerUrl { get; set; } = "";
     public string ProtectedApiKey { get; set; } = "";
 
+    [JsonIgnore]
     public bool IsConfigured => Mode == ConnectionMode.StatusPage
         ? StatusPageUrl.Trim().Length > 0
         : ServerUrl.Trim().Length > 0 && ProtectedApiKey.Length > 0;
 
+    [JsonIgnore] // only ProtectedApiKey (encrypted) is ever written to disk
     public string ApiKey
     {
         get
@@ -43,7 +46,15 @@ class Settings
 
     public static Settings Load()
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings(); }
+        try
+        {
+            var raw = File.ReadAllText(FilePath);
+            var s = JsonSerializer.Deserialize<Settings>(raw) ?? new Settings();
+            // Older versions also wrote the API key in clear text: rewrite the file without it.
+            if (raw.Contains("\"ApiKey\"") || raw.Contains("\"IsConfigured\""))
+                try { s.Save(); } catch { }
+            return s;
+        }
         catch { return new Settings(); }
     }
 

@@ -8,6 +8,10 @@ then pending, maintenance, and finally the ones that are up.
 - One line per monitor: coloured dot, name, `DOWN` / response time, 24-hour uptime
 - Small (3 monitors), medium (5) and large (12) sizes
 - Refreshes every minute and whenever the board opens; **Refresh** and **Settings** buttons
+- **Last down events** at the bottom (medium and large sizes): the last 2 times a monitor went down, how long
+  it lasted and how long ago. With an API key Kuma only reports the current status, so the widget keeps this
+  history itself from its checks (saved in `downtime.json`); while the PC is off or asleep it can't watch, and
+  such events are marked "about" / "at least".
 
 Two ways to connect:
 
@@ -52,6 +56,7 @@ Run it from a normal PowerShell window, and again after any code change.
 | `Program.cs` | Entry point: COM server for the Widgets board, or the settings window |
 | `WidgetProvider.cs` | `IWidgetProvider` implementation and Adaptive Card templates |
 | `KumaClient.cs` | Reads Kuma (API key or status page) and sorts monitors (down first) |
+| `Downtime.cs` | Records when monitors go down and come back (last down events) |
 | `SettingsForm.cs`, `Settings.cs` | Settings window and saved settings |
 | `Package/AppxManifest.xml` | Package manifest (COM server + widget definition) |
 | `deploy.ps1` | Build, generate icons, register the package |
